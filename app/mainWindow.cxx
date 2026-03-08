@@ -500,6 +500,17 @@ void MainWindow::receiveConfig(vmmConfig config) {
 }
 
 void MainWindow::startRunButtonEvent() {
+  if (synchronizedMode) {
+    this->runnum = runNumLineEdit->text().toUInt();
+    emit synchronizedRunStartRequested(runnum,
+                                       dirToSaveLineEdit->text(),
+                                       doFileOverride->isChecked(),
+                                       doSaveADCToFile->isChecked());
+    if (doFileOverride->isChecked())
+      doFileOverride->setChecked(false);
+    return;
+  }
+
   auto dir = dirToSaveLineEdit->text();
   this->runnum = runNumLineEdit->text().toUInt();
   emit setOutFile(runnum,
@@ -511,7 +522,18 @@ void MainWindow::startRunButtonEvent() {
   emit prepareRun();
 }
 void MainWindow::stopRunButtonEvent() {
+  if (synchronizedMode) {
+    emit synchronizedRunStopRequested();
+    return;
+  }
   emit finishRun();
+}
+
+void MainWindow::setSynchronizedRunState(bool newRunning) {
+  if (newRunning)
+    runStarted();
+  else
+    runStopped();
 }
 
 void MainWindow::setRunNum(int runNum) {
@@ -527,6 +549,8 @@ void MainWindow::resetCounters() {
 void MainWindow::updSliceNum(vector<VmmHit> v) {
   spillCounter++;
   hitCounter += v.size();
+  if (synchronizedMode && boardIndex >= 0)
+    emit sliceReady(boardIndex, v);
 }
 void MainWindow::updSlicesNum(vector<vector<VmmHit>> vv) {
   spillCounter += vv.size();
