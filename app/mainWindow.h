@@ -45,6 +45,11 @@ class MainWindow : public QMainWindow {
 public:
   explicit MainWindow(QWidget *parent = nullptr);
   ~MainWindow();
+  void setBoardIndex(int idx) { boardIndex = idx; }
+  void setSynchronizedMode(bool enabled) { synchronizedMode = enabled; }
+  void sendRunCommand(bool running) { emit startRun(running); }
+  void showStatusMessage(const QString &message) { statusBarMessage(message); }
+  void applySynchronizedRunState(bool running) { setSynchronizedRunState(running); }
 
   // Slots for Gui
 private slots:
@@ -94,11 +99,15 @@ signals:
   void saveADCToFile(bool);
   void saveToJson(string filename, vmmConfig config) const;
   void loadFromJson(string filename);
+  void synchronizedRunStartRequested(int runNum, QString directory, bool fileOverride, bool saveADC);
+  void synchronizedRunStopRequested();
+  void sliceReady(int boardIndex, vector<VmmHit> slice);
 
   // work with Root file IO
 private slots:
   void startRunButtonEvent();
   void stopRunButtonEvent();
+  void setSynchronizedRunState(bool running);
 signals:
   void prepareRun();
   void finishRun();
@@ -132,6 +141,8 @@ private:
   // Internal variables
   int runnum; // Actual run number
   bool running; // Is run started
+  bool synchronizedMode = false;
+  int boardIndex = -1;
 
   // Objects
   SerialPortManager *spmanager = nullptr;

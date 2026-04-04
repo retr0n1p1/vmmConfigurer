@@ -73,6 +73,7 @@ set(PROJ_SRC main.cxx
              app/serialPortManager.cxx
              app/configurationManager.cxx
              app/rootFileManager.cxx
+             app/multiBoardRunCoordinator.cxx
              app/runPreparationManager.cxx
              # Widgets
              app/channelConfigWidget.cxx
