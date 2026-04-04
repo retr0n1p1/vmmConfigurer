@@ -62,33 +62,84 @@ void MultiBoardRunCoordinator::receiveSlice(int boardIndex, std::vector<VmmHit> 
 void MultiBoardRunCoordinator::tryBuildCoincidentEvents() {
   const auto windowMs = static_cast<uint64_t>(std::llround(std::max<qint64>(1, m_coincidenceWindowUs) / 1000.0));
 
-  while (!m_sliceQueues[0].empty() && !m_sliceQueues[1].empty() && !m_sliceQueues[2].empty()) {
-    const uint64_t tx = getSliceTimestamp(m_sliceQueues[0].front());
-    const uint64_t ty = getSliceTimestamp(m_sliceQueues[1].front());
-    const uint64_t tz = getSliceTimestamp(m_sliceQueues[2].front());
+  enum class SecondaryMatchState {
+    matched,
+    missed,
+    waiting
+  };
 
-    const uint64_t tmin = std::min({tx, ty, tz});
-    const uint64_t tmax = std::max({tx, ty, tz});
+  auto tryMatchWithPrimary = [&](int secondaryIdx,
+                                 uint64_t primaryTs,
+                                 std::vector<VmmHit> &matchedSlice) -> SecondaryMatchState {
+    auto &q = m_sliceQueues[secondaryIdx];
 
-    if (tmax - tmin <= windowMs) {
-      m_x = convertSlice(m_sliceQueues[0].front());
-      m_y = convertSlice(m_sliceQueues[1].front());
-      m_z = convertSlice(m_sliceQueues[2].front());
+    while (!q.empty()) {
+      const auto ts = getSliceTimestamp(q.front());
+      if (ts + windowMs < primaryTs) {
+        q.pop_front();
+        continue;
+      }
+      break;
+    }
+
+    if (q.empty())
+      return SecondaryMatchState::waiting;
+
+    const auto ts = getSliceTimestamp(q.front());
+    if (ts > primaryTs + windowMs)
+      return SecondaryMatchState::missed;
+
+    const auto dt = (ts > primaryTs) ? (ts - primaryTs) : (primaryTs - ts);
+    if (dt <= windowMs) {
+      matchedSlice = std::move(q.front());
+      q.pop_front();
+      return SecondaryMatchState::matched;
+    }
+
+    return SecondaryMatchState::waiting;
+  };
+
+  while (!m_sliceQueues[0].empty()) {
+    const auto &primarySlice = m_sliceQueues[0].front();
+    const uint64_t primaryTs = getSliceTimestamp(primarySlice);
+
+    std::vector<VmmHit> matchedSecondSlice;
+    std::vector<VmmHit> matchedThirdSlice;
+
+    const auto secondState = tryMatchWithPrimary(1, primaryTs, matchedSecondSlice);
+    const auto thirdState = tryMatchWithPrimary(2, primaryTs, matchedThirdSlice);
+
+    const auto primaryData = convertSlice(primarySlice);
+    const BoardSliceData emptyData;
+
+    bool emitted = false;
+    if (secondState == SecondaryMatchState::matched) {
+      m_x = primaryData;
+      m_y = convertSlice(matchedSecondSlice);
+      m_z = emptyData;
       m_eventId = m_eventCounter++;
       if (m_hitTree)
         m_hitTree->Fill();
+      emitted = true;
+    }
+
+    if (thirdState == SecondaryMatchState::matched) {
+      m_x = primaryData;
+      m_y = emptyData;
+      m_z = convertSlice(matchedThirdSlice);
+      m_eventId = m_eventCounter++;
+      if (m_hitTree)
+        m_hitTree->Fill();
+      emitted = true;
+    }
+
+    if (emitted ||
+        (secondState == SecondaryMatchState::missed && thirdState == SecondaryMatchState::missed)) {
       m_sliceQueues[0].pop_front();
-      m_sliceQueues[1].pop_front();
-      m_sliceQueues[2].pop_front();
       continue;
     }
 
-    if (tmin == tx)
-      m_sliceQueues[0].pop_front();
-    else if (tmin == ty)
-      m_sliceQueues[1].pop_front();
-    else
-      m_sliceQueues[2].pop_front();
+    break;
   }
 }
 
